@@ -1,0 +1,15 @@
+date,user_id,session_id,page,time_spent_sec,device,source,action,clicks,revenue
+2025-11-20,U500,MS1001,Landing_Page,19,Web,SEO,page_view,1,0
+2025-11-20,U500,MS1001,Product_Page,47,Web,SEO,view_product,2,0
+2025-11-20,U500,MS1001,Checkout,52,Web,SEO,abandoned_checkout,3,0
+2025-11-21,U512,MS1020,Home,21,Mobile,Social,page_view,1,0
+2025-11-21,U512,MS1020,Promo_Page,39,Mobile,Social,view_offer,2,0
+2025-11-22,U540,MS1033,Category_Page,30,Android,Direct,view_category,1,0
+2025-11-22,U540,MS1033,Product_Page,55,Android,Direct,view_product,3,0
+2025-11-23,U560,MS1044,Wishlist,15,iOS,Email,add_to_wishlist,1,0
+2025-11-23,U560,MS1044,Add_To_Cart,24,iOS,Email,add_to_cart,2,0
+2025-11-24,U599,MS1055,Checkout,66,Web,Paid_Ads,purchase,4,2499
+2025-11-25,U620,MS1081,Home,14,Web,Direct,page_view,1,0
+2025-11-25,U620,MS1081,Review_Page,22,Web,Direct,view_reviews,2,0
+2025-11-26,U598,MS1099,Product_Page,41,Android,Organic,view_product,2,0
+2025-11-27,U700,MS1120,Checkout,73,Web,Organic,purchase,3,1899

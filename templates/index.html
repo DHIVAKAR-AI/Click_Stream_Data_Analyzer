@@ -1,0 +1,1195 @@
+<!DOCTYPE html> 
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClickStream Data Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Tailwind Configuration (using default config) */
+        
+        /* Apply colorful dark theme defaults */
+        body {
+            background-color: #0f172a; /* Deep Slate */
+            color: #f8fafc; /* Slate 50 */
+            font-family: 'Inter', sans-serif;
+            /* Vibrant background gradients */
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+                radial-gradient(at 50% 0%, hsla(225,39%,30%,1) 0, transparent 50%), 
+                radial-gradient(at 100% 0%, hsla(339,49%,30%,1) 0, transparent 50%);
+            background-attachment: fixed;
+        }
+
+        /* Custom scrollbar */
+        body::-webkit-scrollbar { width: 10px; }
+        body::-webkit-scrollbar-thumb { 
+            background: linear-gradient(to bottom, #8b5cf6, #ec4899); 
+            border-radius: 5px; 
+            border: 2px solid #0f172a;
+        }
+        body::-webkit-scrollbar-track { background-color: #1e293b; }
+
+        /* Ensure smooth transitions */
+        .transition-all { transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+        /* Icon styling */
+        .icon-svg { width: 1.25rem; height: 1.25rem; }
+
+        /* Glassmorphism Utilities */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Animations */
+        @keyframes blob {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        .animate-blob {
+            animation: blob 7s infinite;
+        }
+        .animation-delay-2000 {
+            animation-delay: 2s;
+        }
+        .animation-delay-4000 {
+            animation-delay: 4s;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Print optimization */
+        @media print {
+            body { background: white !important; color: black !important; }
+            .print\:hidden { display: none !important; }
+            .glass-panel, .glass-card { 
+                background: white !important; 
+                border: 1px solid #ccc !important; 
+                box-shadow: none !important; 
+                color: black !important;
+            }
+            #ai-report-container * { color: black !important; }
+            main { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }
+        }
+        
+        /* Custom Date Picker Styling Override */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="font-sans min-h-screen selection:bg-pink-500 selection:text-white">
+
+    <!-- Root Container -->
+    <div id="app-root"></div>
+
+    <script>
+        // Set API Key (empty string will be filled by environment)
+        const apiKey = "";
+        const GEMINI_MODEL = "gemini-2.5-flash-preview-09-2025";
+        
+        // --- MOCK BASE DATA ---
+        const mockBaseHistoricalAnalysis = {
+            source: "Historical Dataset (ShopX)",
+            site_name: "ShopX",
+            metrics: {
+                total_events: 291,
+                unique_users: 46,
+                view_to_cart_rate_pct: 15.75, 
+                cart_to_checkout_rate_pct: 75.00,
+                bounce_rate_pct: 45.0,
+                avg_session_duration_sec: 180,
+                pages_per_session: 4.5,
+                avg_scroll_depth_pct: 78
+            },
+            device_distribution: [
+                { device: "Android", count: 120, percentage: 40.0 },
+                { device: "iOS", count: 90, percentage: 30.0 },
+                { device: "Windows", count: 90, percentage: 30.0 },
+            ],
+            conversion_funnel: [
+                { stage: "View", count: 127 },
+                { stage: "Add to Cart", count: 20 },
+                { stage: "Checkout", count: 15 }
+            ],
+            popular_pages: [
+                { page: "home", interactions: 40 },
+                { page: "product/1111", interactions: 25 },
+                { page: "category/mobiles", interactions: 18 },
+                { page: "checkout", interactions: 15 },
+                { page: "login", interactions: 12 },
+            ],
+            report_date: "2025-02-12"
+        };
+
+        const mockBaseComparisonAnalysis = {
+            source: "New Dataset (MegaShop)",
+            site_name: "MegaShop",
+            metrics: {
+                total_events: 421,
+                unique_users: 70,
+                view_to_cart_rate_pct: 18.90, 
+                cart_to_checkout_rate_pct: 85.00,
+                bounce_rate_pct: 35.0,
+                avg_session_duration_sec: 240,
+                pages_per_session: 5.8,
+                avg_scroll_depth_pct: 85
+            },
+            device_distribution: [
+                { device: "Android", count: 150, percentage: 33.33 },
+                { device: "iOS", count: 200, percentage: 44.44 },
+                { device: "Windows", count: 100, percentage: 22.23 },
+            ],
+            conversion_funnel: [
+                { stage: "View", count: 180 },
+                { stage: "Add to Cart", count: 34 },
+                { stage: "Checkout", count: 29 }
+            ],
+            popular_pages: [
+                { page: "home", interactions: 60 },
+                { page: "category/electronics", interactions: 35 },
+                { page: "product/3001", interactions: 30 },
+                { page: "checkout", interactions: 29 },
+                { page: "register", interactions: 20 },
+            ],
+            report_date: "2025-01-07"
+        };
+        
+        // --- GLOBAL STATE ---
+        let isLoggedIn = false; 
+        let currentPage = 'home'; 
+        let notification = null;
+        let notificationType = 'info';
+        
+        let isLoading = false;
+        let authMode = 'login';
+        
+        let historicalFile = null;
+        let comparisonFile = null;
+        let singleFile = null; 
+
+        let historicalAnalysis = null; 
+        let comparisonAnalysis = null; 
+        let singleAnalysis = null; 
+
+        let isGeneratingAiReport = null;
+        let aiReport = null; 
+        
+        let showLogoutModal = false;
+        let journeyVisualization = null; 
+        
+        let filterStartDate = "2025-01-01"; 
+        let filterEndDate = "2025-01-10"; 
+        let filterSegment = "All Users";
+        let isFilterApplied = false; 
+
+        let analysisMode = 'selection'; 
+
+        // --- UTILITY FUNCTIONS ---
+        function showNotification(message, type = 'info') {
+            notificationType = type;
+            notification = message;
+            render();
+            setTimeout(() => { notification = null; render(); }, 4000);
+        }
+
+        function createIcon(d, size = 5) {
+            return `<svg xmlns="http://www.w3.org/2000/svg" class="icon-svg w-${size} h-${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+        }
+        
+        const Icons = {
+            Home: createIcon('M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10'),
+            BarChart: createIcon('M12 20V10M6 20v-6M18 20v-4'), 
+            BarChart2: createIcon('M18 20V10M12 20V4M6 20v-6'), 
+            TrendingUp: createIcon('M23 6l-9.5 9.5-5-5L1 18'), 
+            TrendingDown: createIcon('M23 18l-9.5-9.5-5 5L1 6'),
+            Users: createIcon('M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7A4 4 0 0 1 9 15 4 4 0 0 1 9 7z'),
+            Zap: createIcon('M13 2L3 14h9l-1 8 10-12h-9l1-8z'),
+            ShoppingCart: createIcon('M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4H6zM3 6h18M16 10a2 2 0 0 1-4 0 2 2 0 0 1-4 0'), 
+            Cpu: createIcon('M18 4h-2a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z'),
+            LogOut: createIcon('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'),
+            AlertTriangle: createIcon('M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'),
+            X: createIcon('M18 6L6 18M6 6l12 12'),
+            Printer: createIcon('M6 2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM6 20v-4M18 20v-4M10 16v4M14 16v4'), 
+            Route: createIcon('M18 10h-1.5a2.5 2.5 0 0 0 0 5H18m-5 0v7m-5 0v-7m0-5h1.5a2.5 2.5 0 0 1 0 5H8m10-5h-10'), 
+            Bell: createIcon('M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9zm-10 10v1a3 3 0 0 0 6 0v-1'), 
+            Filter: createIcon('M22 3L2 3l8 9.463v4.537l4 3v-7.537L22 3z'), 
+            Calendar: createIcon('M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM3 9h18M16 3v2M8 3v2'),
+            FileText: createIcon('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 15h8M8 11h8M8 19h8'), 
+            CheckCircle: createIcon('M22 11.08V12a10 10 0 1 1-5.93-9.14'),
+            UploadCloud: createIcon('M16 16l-4-4-4 4M12 12v9M20.39 18.39A5 5 0 0 0 18 10h-1.26a8 8 0 1 0-7.76-7.76A5 5 0 0 0 5 18.39'),
+            Book: createIcon('M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'),
+            ChevronsDown: createIcon('M7 13l5 5 5-5M7 6l5 5 5-5'),
+            ArrowRight: createIcon('M5 12h14M12 5l7 7-7 7'),
+            Folder: createIcon('M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z')
+        };
+        
+        function getDatesInRange(startDate, endDate) {
+            const dateArray = [];
+            let currentDate = new Date(startDate);
+            const stopDate = new Date(endDate);
+            stopDate.setDate(stopDate.getDate() + 1); 
+            while (currentDate < stopDate) {
+                dateArray.push(currentDate.toISOString().split('T')[0]);
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
+            return dateArray;
+        }
+
+        // --- FILTERING LOGIC ---
+        function applyFilterLogic(baseData, currentFilter) {
+            const newData = JSON.parse(JSON.stringify(baseData)); 
+            const baseMetrics = baseData.metrics;
+            const segment = currentFilter.segment;
+            let segmentFactor = 1.0;
+            let sourceSuffix = '';
+
+            if (segment === 'High Value') {
+                segmentFactor = 0.5; 
+                sourceSuffix = ' (Segment: High Value)';
+                newData.metrics.view_to_cart_rate_pct = Math.min(100, baseMetrics.view_to_cart_rate_pct * 1.5);
+                newData.metrics.cart_to_checkout_rate_pct = Math.min(100, baseMetrics.cart_to_checkout_rate_pct * 1.1);
+            } else if (segment === 'New Users') {
+                segmentFactor = 0.4; 
+                sourceSuffix = ' (Segment: New Users)';
+                newData.metrics.view_to_cart_rate_pct = Math.max(5, baseMetrics.view_to_cart_rate_pct * 0.75);
+                newData.metrics.cart_to_checkout_rate_pct = Math.max(50, baseMetrics.cart_to_checkout_rate_pct * 0.9);
+            }
+
+            newData.metrics.unique_users = Math.round(baseMetrics.unique_users * segmentFactor);
+            newData.metrics.total_events = Math.round(baseMetrics.total_events * segmentFactor);
+            newData.source = baseData.source.split('(')[0].trim() + sourceSuffix + ` (${baseData.source.split('(').pop()}`;
+
+            const funnelFactor = newData.metrics.total_events / baseMetrics.total_events;
+            newData.conversion_funnel.forEach(stage => { stage.count = Math.round(stage.count * funnelFactor); });
+
+            if (currentFilter.isApplied) {
+                const dates = getDatesInRange(currentFilter.dateStart, currentFilter.dateEnd);
+                const baseEventsPerDay = newData.metrics.total_events / Math.max(1, dates.length); 
+                const baseUsersPerDay = newData.metrics.unique_users / Math.max(1, dates.length);
+                const baseVTC = newData.metrics.view_to_cart_rate_pct;
+                const baseCTC = newData.metrics.cart_to_checkout_rate_pct;
+
+                newData.daily_trends = dates.map(dateStr => {
+                    const rateVariation = 1 + (Math.random() - 0.5) * 0.15; 
+                    const countVariation = 1 + (Math.random() - 0.5) * 0.3; 
+                    return {
+                        date: dateStr,
+                        total_events: Math.max(1, Math.round(baseEventsPerDay * countVariation)),
+                        unique_users: Math.max(1, Math.round(baseUsersPerDay * countVariation)),
+                        vtc_rate: parseFloat(Math.min(100, (baseVTC * rateVariation)).toFixed(2)), 
+                        ctc_rate: parseFloat(Math.min(100, (baseCTC * rateVariation)).toFixed(2))
+                    };
+                });
+            } else {
+                newData.daily_trends = null;
+            }
+            
+            newData.metrics.view_to_cart_rate_pct = parseFloat(newData.metrics.view_to_cart_rate_pct.toFixed(2));
+            newData.metrics.cart_to_checkout_rate_pct = parseFloat(newData.metrics.cart_to_checkout_rate_pct.toFixed(2));
+            return newData;
+        }
+
+        // 1. Notification Component
+        function renderNotification() {
+            if (!notification) return '';
+            const typeClasses = notificationType === 'error' ? 'bg-red-600/90 text-white' : 'bg-blue-600/90 text-white'; 
+            const iconSvg = notificationType === 'error' ? Icons.AlertTriangle : Icons.Zap;
+            return `
+                <div id="notification-bar" class="fixed bottom-5 right-5 p-4 rounded-lg shadow-2xl flex items-center max-w-sm transition-opacity duration-300 z-50 border border-white/10 backdrop-blur-md ${typeClasses}">
+                    ${iconSvg}
+                    <span class="text-sm font-medium flex-grow ml-3">${notification}</span>
+                    <button onclick="notification=null; render()" class="ml-4 p-1 rounded-full hover:bg-white/20 transition">${Icons.X}</button>
+                </div>
+            `;
+        }
+
+        // 2. Info Card Component
+        function InfoCard({ title, value, icon, trend, baseline }) {
+            let trendClass = 'text-gray-400 bg-gray-700/50';
+            if (baseline !== undefined && typeof baseline === 'number' && !isNaN(baseline)) {
+                const numValue = parseFloat(value.replace('%', ''));
+                if (numValue > baseline) trendClass = 'text-emerald-400 bg-emerald-900/30 border border-emerald-500/30';
+                else if (numValue < baseline) trendClass = 'text-rose-400 bg-rose-900/30 border border-rose-500/30';
+            }
+            
+            return `
+                <div class="glass-card p-6 rounded-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-purple-500/10 group">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">${title}</p>
+                            <p class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-300 mt-2 group-hover:from-blue-200 group-hover:to-white transition-all">${value}</p>
+                        </div>
+                        <div class="p-3 rounded-xl ${trendClass} backdrop-blur-sm shadow-inner">
+                            ${Icons[icon]}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function calculateChange(current, previous) {
+            current = Number(current);
+            previous = Number(previous);
+            if (previous === 0) return current > 0 ? "+∞" : "0.00";
+            return (((current - previous) / previous) * 100).toFixed(1);
+        }
+        
+        // 3. Trend Summary Card
+        function TrendSummaryCard({ title, icon, color, currentValue, historicalValue, unit = '', empty = false, inverse = false }) {
+            let valueDisplay = '---', comparisonDisplay = 'N/A', trendClass = 'text-gray-500 bg-gray-800/50', changeSign = '', trendIcon = 'ArrowRight', change = '0.0';
+
+            if (!empty) {
+                change = calculateChange(currentValue, historicalValue);
+                let isPositive = Number(currentValue) >= Number(historicalValue);
+                if (inverse) isPositive = Number(currentValue) <= Number(historicalValue);
+
+                if (inverse) {
+                    if (Number(currentValue) < Number(historicalValue)) {
+                        trendIcon = 'TrendingDown'; trendClass = 'text-emerald-400 bg-emerald-900/30 border border-emerald-500/30'; changeSign = '';
+                    } else {
+                        trendIcon = 'TrendingUp'; trendClass = 'text-rose-400 bg-rose-900/30 border border-rose-500/30'; changeSign = '+';
+                    }
+                } else {
+                    if (Number(currentValue) >= Number(historicalValue)) {
+                        trendIcon = 'TrendingUp'; trendClass = 'text-emerald-400 bg-emerald-900/30 border border-emerald-500/30'; changeSign = '+';
+                    } else {
+                        trendIcon = 'TrendingDown'; trendClass = 'text-rose-400 bg-rose-900/30 border border-rose-500/30'; changeSign = '';
+                    }
+                }
+                valueDisplay = Number(currentValue).toLocaleString() + unit;
+                comparisonDisplay = `vs. Hist: ${Number(historicalValue).toLocaleString()}${unit}`;
+            }
+            
+            const borderColors = {
+                blue: 'border-b-blue-500 shadow-blue-900/20',
+                purple: 'border-b-purple-500 shadow-purple-900/20',
+                teal: 'border-b-teal-500 shadow-teal-900/20',
+                pink: 'border-b-pink-500 shadow-pink-900/20',
+                orange: 'border-b-orange-500 shadow-orange-900/20',
+                cyan: 'border-b-cyan-500 shadow-cyan-900/20',
+                yellow: 'border-b-yellow-500 shadow-yellow-900/20',
+                indigo: 'border-b-indigo-500 shadow-indigo-900/20'
+            };
+            const bottomBorderClass = borderColors[color] || 'border-b-gray-500';
+            
+            const iconColors = {
+                blue: 'bg-blue-500/20 text-blue-300',
+                purple: 'bg-purple-500/20 text-purple-300',
+                teal: 'bg-teal-500/20 text-teal-300',
+                pink: 'bg-pink-500/20 text-pink-300',
+                orange: 'bg-orange-500/20 text-orange-300',
+                cyan: 'bg-cyan-500/20 text-cyan-300',
+                yellow: 'bg-yellow-500/20 text-yellow-300',
+                indigo: 'bg-indigo-500/20 text-indigo-300'
+            };
+            const iconClass = iconColors[color] || 'bg-gray-700 text-gray-400';
+
+            return `
+                <div class="glass-card p-5 rounded-xl border-b-4 ${bottomBorderClass} flex flex-col justify-between h-full relative group hover:-translate-y-1 transition-transform duration-300 hover:shadow-xl">
+                    <div class="flex justify-between items-start mb-4">
+                        <h3 class="text-xs font-bold text-gray-300 uppercase tracking-widest leading-tight pr-4">${title}</h3>
+                        <div class="p-2 rounded-lg ${iconClass} flex-shrink-0 backdrop-blur-sm">
+                            ${Icons[icon]}
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <div class="text-3xl font-black text-white tracking-tight">${valueDisplay}</div>
+                        <p class="text-xs text-gray-400 mt-1 font-medium font-mono opacity-80">${comparisonDisplay}</p>
+                    </div>
+                    <div class="mt-auto">
+                        <div class="flex items-center w-full py-2 px-3 rounded-lg ${trendClass} text-xs font-bold uppercase tracking-wide backdrop-blur-sm">
+                            <span class="mr-2 text-lg transform ${inverse && trendIcon === 'TrendingDown' ? 'rotate-45' : '-rotate-45'}">↗</span>
+                            <span>${changeSign}${change}% Imp.</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 4. Distribution Chart
+        function DistributionChart({ title, data, valueKey, labelKey, maxInteraction }) {
+            const max = maxInteraction || Math.max(...data.map(d => d[valueKey]));
+            const itemsHtml = data.map((item) => {
+                const percentage = (item[valueKey] / max) * 100;
+                return `
+                    <div class="mb-4 group">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-xs text-gray-300 font-bold uppercase tracking-wide group-hover:text-white transition-colors">${item[labelKey]}</span>
+                            <span class="text-xs font-bold text-teal-300 font-mono">${item[valueKey].toLocaleString()}${valueKey === 'percentage' ? '%' : ''}</span>
+                        </div>
+                        <div class="w-full bg-gray-700/50 rounded-full h-2 overflow-hidden">
+                            <div class="bg-gradient-to-r from-teal-500 to-cyan-400 h-2 rounded-full shadow-[0_0_15px_rgba(45,212,191,0.5)] transition-all duration-1000 w-0"
+                                style="width: ${percentage}%; animation: growWidth 1s ease-out forwards;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="glass-card p-6 rounded-xl h-full">
+                    <h3 class="text-lg font-bold text-white mb-6 flex items-center gap-2 border-b border-white/10 pb-3">
+                        <span class="text-teal-400">${Icons.BarChart}</span> ${title}
+                    </h3>
+                    <div class="space-y-2">
+                        ${itemsHtml}
+                    </div>
+                    <style>@keyframes growWidth { from { width: 0; } }</style>
+                </div>
+            `;
+        }
+
+        // 5. Funnel Chart
+        function FunnelChart({ data }) {
+            const h = 300; 
+            const w = 600; 
+            const barHeight = 45; 
+            // Dynamic colors for stages
+            const gradients = [
+                { id: 'gradBlue', start: '#3B82F6', end: '#60A5FA' },
+                { id: 'gradPurple', start: '#8B5CF6', end: '#A78BFA' },
+                { id: 'gradPink', start: '#EC4899', end: '#F472B6' }
+            ];
+
+            const maxVal = Math.max(...data.map(d => d.count));
+            const stages = data.map((d, i) => ({
+                ...d,
+                width: Math.max((d.count / maxVal) * w * 0.7, 100), // Min width 100px
+                color: gradients[i % gradients.length]
+            }));
+
+            // Calculate vertical spacing
+            const totalBarHeight = stages.length * barHeight;
+            const availableSpace = h - totalBarHeight;
+            const gap = availableSpace / (stages.length + 1);
+
+            let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-full filter drop-shadow-xl">`;
+            
+            // Definitions
+            svg += `<defs>`;
+            stages.forEach((s, i) => {
+                svg += `
+                    <linearGradient id="fgrad${i}" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:${s.color.start};stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:${s.color.end};stop-opacity:1" />
+                    </linearGradient>
+                `;
+            });
+            svg += `</defs>`;
+
+            stages.forEach((stage, i) => {
+                const y = gap + i * (barHeight + gap);
+                const x = (w - stage.width) / 2;
+                
+                // Draw Connector Polygon (Trapezoid) to next stage
+                if (i < stages.length - 1) {
+                    const nextStage = stages[i+1];
+                    const nextY = gap + (i + 1) * (barHeight + gap);
+                    const nextX = (w - nextStage.width) / 2;
+                    
+                    // Coordinates: Bottom-Left, Bottom-Right, Top-Right(Next), Top-Left(Next)
+                    const points = `
+                        ${x + 10},${y + barHeight} 
+                        ${x + stage.width - 10},${y + barHeight} 
+                        ${nextX + nextStage.width - 10},${nextY} 
+                        ${nextX + 10},${nextY}
+                    `;
+                    
+                    svg += `<polygon points="${points}" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>`;
+                    
+                    // Conversion Rate Bubble
+                    if (stage.count > 0) {
+                        const rate = ((nextStage.count / stage.count) * 100).toFixed(1);
+                        const midY = y + barHeight + gap/2;
+                        
+                        svg += `
+                            <rect x="${w/2 - 25}" y="${midY - 10}" width="50" height="20" rx="10" fill="#0f172a" fill-opacity="0.8" stroke="#334155" stroke-width="1"/>
+                            <text x="${w/2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace" font-weight="bold">${rate}%</text>
+                        `;
+                    }
+                }
+
+                // Draw Main Bar
+                svg += `
+                    <rect x="${x}" y="${y}" width="${stage.width}" height="${barHeight}" rx="8" fill="url(#fgrad${i})" />
+                    
+                    <!-- Value (Inside Bar) -->
+                    <text x="${w/2}" y="${y + barHeight/2 + 5}" text-anchor="middle" fill="white" font-weight="900" font-size="16" style="text-shadow: 0 1px 2px rgba(0,0,0,0.5)">
+                        ${stage.count.toLocaleString()}
+                    </text>
+                    
+                    <!-- Label (Left of Bar) -->
+                    <text x="${x - 15}" y="${y + barHeight/2 + 4}" text-anchor="end" fill="#cbd5e1" font-size="13" font-weight="600" letter-spacing="0.5px">
+                        ${stage.stage}
+                    </text>
+                    
+                    <!-- Dotted Guide Line -->
+                    <line x1="${x - 10}" y1="${y + barHeight/2}" x2="20" y2="${y + barHeight/2}" stroke="#475569" stroke-width="1" stroke-dasharray="4"/>
+                `;
+            });
+
+            svg += `</svg>`;
+
+            return `
+                <div class="glass-card p-6 rounded-xl h-full flex flex-col">
+                    <h3 class="text-lg font-bold text-white mb-2 flex items-center gap-2 border-b border-white/10 pb-3">
+                        <span class="text-blue-400">${Icons.Filter}</span> Conversion Funnel Graph
+                    </h3>
+                    <div class="flex-grow w-full flex items-center justify-center" style="min-height: 300px;">
+                        ${svg}
+                    </div>
+                </div>
+            `;
+        }
+
+        // 6. Daily Trends Table
+        function renderDailyTrendsTable({ data, source, startDate, endDate }) {
+            if (!data || data.length === 0) return '';
+            const filenameMatch = source.match(/\((.*?)\)/);
+            const filename = filenameMatch ? filenameMatch[1].trim() : source.replace('Uploaded Single Data', 'Analyzed Data');
+            const rowsHtml = data.map((d, i) => `
+                <div class="grid grid-cols-5 py-3 border-b border-gray-700/50 hover:bg-white/5 transition duration-150 ${i % 2 === 0 ? 'bg-white/[0.02]' : ''}">
+                    <div class="text-sm font-medium text-gray-300 pl-4 font-mono">${d.date}</div>
+                    <div class="text-sm text-gray-400 font-mono">${d.total_events.toLocaleString()}</div>
+                    <div class="text-sm text-gray-400 font-mono">${d.unique_users.toLocaleString()}</div>
+                    <div class="text-sm font-semibold text-blue-400 font-mono">${d.vtc_rate.toFixed(2)}%</div>
+                    <div class="text-sm font-semibold text-emerald-400 pr-4 font-mono">${d.ctc_rate.toFixed(2)}%</div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="mt-8">
+                    <div class="p-6 glass-panel rounded-xl shadow-2xl border-t-4 border-indigo-500">
+                        <h3 class="text-xl font-bold text-white mb-2 flex items-center">
+                            <span class="text-indigo-400 mr-2">${Icons.Calendar}</span> Daily Trends: ${filename}
+                        </h3>
+                        <p class="text-xs text-gray-400 mb-6 font-mono bg-black/20 inline-block px-2 py-1 rounded">
+                            ${startDate} &rarr; ${endDate}
+                        </p>
+                        <div class="border border-white/10 rounded-lg overflow-hidden bg-black/20 backdrop-blur-sm">
+                            <div class="grid grid-cols-5 bg-black/40 p-3 font-bold text-[10px] uppercase tracking-wider text-gray-400">
+                                <div class="pl-4">Date</div><div>Total Events</div><div>Unique Users</div><div>VTC Rate</div><div class="pr-4">CTC Rate</div>
+                            </div>
+                            <div class="divide-y divide-white/5">
+                                ${rowsHtml}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 7. Analysis Report View
+        function AnalysisReport({ data, isComparison = false, historicalMetrics = null }) {
+            if (!data || data.error) return '';
+            const { site_name, metrics, device_distribution, conversion_funnel, popular_pages, report_date, daily_trends } = data;
+            const maxDeviceCount = Math.max(...device_distribution.map(d => d.count));
+            const maxPageInteractions = Math.max(...popular_pages.map(d => d.interactions));
+            const baseline = historicalMetrics || {};
+            const dailyTrendsSection = daily_trends ? renderDailyTrendsTable({ data: daily_trends, source: data.source, startDate: filterStartDate, endDate: filterEndDate }) : '';
+
+            return `
+                <div class="space-y-8 animate-[fadeIn_0.5s_ease-out]">
+                    <h2 class="text-3xl font-black text-transparent bg-clip-text ${isComparison ? 'bg-gradient-to-r from-teal-400 to-cyan-300' : 'bg-gradient-to-r from-blue-400 to-indigo-300'}">
+                        ${data.source} - (${site_name})
+                    </h2>
+                    <p class="text-sm text-gray-400 font-medium">Data Analyzed from: ${report_date}</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        ${InfoCard({ title: "Total Events", value: metrics.total_events.toLocaleString(), icon: 'Zap', trend: true, baseline: baseline.total_events })}
+                        ${InfoCard({ title: "Unique Users", value: metrics.unique_users.toLocaleString(), icon: 'Users', trend: true, baseline: baseline.unique_users })}
+                        ${InfoCard({ title: "View-to-Cart Rate", value: `${metrics.view_to_cart_rate_pct.toFixed(2)}%`, icon: 'TrendingUp', trend: true, baseline: baseline.view_to_cart_rate_pct })}
+                        ${InfoCard({ title: "Cart-to-Checkout", value: `${metrics.cart_to_checkout_rate_pct.toFixed(2)}%`, icon: 'ShoppingCart', trend: true, baseline: baseline.cart_to_checkout_rate_pct })}
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2">${FunnelChart({ data: conversion_funnel })}</div>
+                        <div>${DistributionChart({ title: "Top 5 Popular Pages", data: popular_pages, valueKey: "interactions", labelKey: "page", maxInteraction: maxPageInteractions })}</div>
+                    </div>
+                    
+                    ${dailyTrendsSection}
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                         <div>${DistributionChart({ title: "Device Distribution (Percentage)", data: device_distribution, valueKey: "percentage", labelKey: "device", maxInteraction: 100 })}</div>
+                        <div>${DistributionChart({ title: "Device Distribution (Raw Count)", data: device_distribution, valueKey: "count", labelKey: "device", maxInteraction: maxDeviceCount })}</div>
+                    </div>
+                    <style> @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } } </style>
+                </div>
+            `;
+        }
+
+        // 8. Comparative Analysis Table
+        function renderComparisonTable() {
+            if (!historicalAnalysis || !comparisonAnalysis) return '';
+            const hMetrics = historicalAnalysis.metrics;
+            const cMetrics = comparisonAnalysis.metrics;
+            const hDevice = historicalAnalysis.device_distribution.find(d => d.device === 'iOS')?.percentage || 0;
+            const cDevice = comparisonAnalysis.device_distribution.find(d => d.device === 'iOS')?.percentage || 0;
+
+            const comparisonData = [
+                { metric: "Unique Users", old: hMetrics.unique_users, new: cMetrics.unique_users, unit: '', format: 'int' },
+                { metric: "Total Events", old: hMetrics.total_events, new: cMetrics.total_events, unit: '', format: 'int' },
+                { metric: "View → Cart Rate", old: hMetrics.view_to_cart_rate_pct, new: cMetrics.view_to_cart_rate_pct, unit: '%', format: 'float' },
+                { metric: "Cart → Checkout Rate", old: hMetrics.cart_to_checkout_rate_pct, new: cMetrics.cart_to_checkout_rate_pct, unit: '%', format: 'float' },
+                { metric: "iOS Share", old: hDevice, new: cDevice, unit: '%', format: 'float' },
+            ];
+
+            const rowsHtml = comparisonData.map(d => {
+                const growthRaw = d.new - d.old;
+                let growthDisplay, growthColor;
+                if (d.format === 'int') {
+                    const percentageChange = calculateChange(d.new, d.old);
+                    growthDisplay = `${d.new > d.old ? '▲' : '▼'} ${percentageChange}%`;
+                    growthColor = d.new > d.old ? 'text-emerald-400' : 'text-rose-400';
+                } else { 
+                    growthDisplay = `${d.new > d.old ? '▲' : '▼'} ${growthRaw.toFixed(2)}${d.unit}`;
+                    growthColor = d.new > d.old ? 'text-emerald-400' : 'text-rose-400';
+                }
+                return `
+                    <div class="grid grid-cols-5 py-3 border-b border-gray-700/50 last:border-b-0 hover:bg-white/5 transition">
+                        <div class="text-sm font-medium text-gray-300 pl-4">${d.metric}</div>
+                        <div class="text-sm text-gray-500 font-mono">${d.format === 'int' ? d.old.toLocaleString() : d.old.toFixed(2) + d.unit}</div>
+                        <div class="text-sm font-bold text-white font-mono">${d.format === 'int' ? d.new.toLocaleString() : d.new.toFixed(2) + d.unit}</div>
+                        <div class="text-sm font-bold ${growthColor} col-span-2 font-mono">${growthDisplay}</div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="mt-4 border border-white/10 rounded-lg overflow-hidden shadow-sm bg-black/20 backdrop-blur-md">
+                    <div class="grid grid-cols-5 bg-white/5 p-3 font-bold text-[10px] uppercase tracking-wider text-gray-400">
+                        <div class="pl-4">Metric</div><div>Historical</div><div>New</div><div class="col-span-2">Change</div>
+                    </div>
+                    <div class="divide-y divide-white/5">${rowsHtml}</div>
+                </div>
+            `;
+        }
+        
+        // 9. Dynamic AI Insights
+        function generateDynamicAiInsights() {
+             if (!historicalAnalysis || !comparisonAnalysis) return '<li>Data not available for analysis.</li>';
+             const h = historicalAnalysis.metrics;
+             const c = comparisonAnalysis.metrics;
+             const insights = [];
+             
+             if (c.total_events > h.total_events) {
+                 insights.push(`<li class="flex items-start"><span class="text-emerald-400 mr-2">📈</span> <div><strong class="text-emerald-300">Traffic Growth:</strong> A volume increase of <strong>${calculateChange(c.total_events, h.total_events)}%</strong> in events indicates successful user acquisition or seasonal demand.</div></li>`);
+             } else {
+                 insights.push(`<li class="flex items-start"><span class="text-rose-400 mr-2">📉</span> <div><strong class="text-rose-300">Traffic Decline:</strong> Event volume dropped by <strong>${calculateChange(c.total_events, h.total_events)}%</strong>. Investigate potential technical issues or marketing spend reduction.</div></li>`);
+             }
+             
+             const checkoutDiff = (c.cart_to_checkout_rate_pct - h.cart_to_checkout_rate_pct).toFixed(2);
+             if (checkoutDiff > 0) {
+                 insights.push(`<li class="flex items-start"><span class="text-emerald-400 mr-2">💰</span> <div><strong class="text-emerald-300">Conversion Efficiency:</strong> Checkout completion improved by <strong>+${checkoutDiff}%</strong> (Absolute). The funnel is healthier.</div></li>`);
+             } else {
+                 insights.push(`<li class="flex items-start"><span class="text-yellow-400 mr-2">⚠️</span> <div><strong class="text-yellow-300">Checkout Friction:</strong> Checkout rate dipped by <strong>${checkoutDiff}%</strong>. Review payment gateway latency or shipping cost display.</div></li>`);
+             }
+             const userDiff = calculateChange(c.unique_users, h.unique_users);
+             insights.push(`<li class="flex items-start"><span class="text-blue-400 mr-2">👥</span> <div><strong class="text-blue-300">User Base:</strong> Unique users changed by <strong>${userDiff}%</strong> (Current: ${c.unique_users}).</div></li>`);
+             return insights.join('');
+        }
+
+        function AiAnalysisReport() {
+            if (isGeneratingAiReport) {
+                return `
+                    <div class="bg-yellow-900/20 p-8 rounded-xl border border-yellow-500/30 shadow-[0_0_50px_rgba(234,179,8,0.1)] text-center backdrop-blur-md">
+                        <svg class="animate-spin h-10 w-10 text-yellow-400 mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        <p class="text-xl font-bold text-yellow-300">Generating AI Data Analyst Report...</p>
+                        <p class="text-sm text-yellow-200/60 mt-2">Processing comparative vectors and identifying key deviations...</p>
+                    </div>
+                `;
+            }
+            if (!aiReport) {
+                return `
+                    <div class="p-8 glass-card rounded-xl text-center text-gray-400 font-semibold border border-dashed border-gray-600 hover:border-gray-400 transition-colors">
+                        Click "Generate AI Analysis Report" above to get an automated data scientist report.
+                    </div>
+                `;
+            }
+            return `
+                <div id="ai-report-container" class="p-8 glass-panel rounded-xl shadow-2xl border-t-4 border-yellow-500">
+                    <h3 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 to-yellow-500 mb-8 flex items-center justify-center border-b border-white/10 pb-6">
+                        <span class="mr-3 text-4xl">📊</span> AI Data Analyst Report
+                    </h3>
+                    <div class="p-6 mb-6 rounded-lg bg-indigo-900/30 border border-indigo-500/30 backdrop-blur-sm">
+                        <h4 class="text-lg font-bold text-indigo-300 mb-4 flex items-center uppercase tracking-wide"><span class="bg-indigo-600/50 p-1 rounded mr-2">🔄</span> Comparison Data Matrix</h4>
+                        ${renderComparisonTable()}
+                    </div>
+                    <div class="p-6 mb-6 rounded-lg bg-yellow-900/20 border border-yellow-500/30 backdrop-blur-sm">
+                        <h4 class="text-lg font-bold text-yellow-300 mb-4 flex items-center uppercase tracking-wide"><span class="bg-yellow-600/50 p-1 rounded mr-2">🧠</span> AI Key Findings</h4>
+                        <ul class="list-none space-y-3 ml-2 text-gray-300">${generateDynamicAiInsights()}</ul>
+                    </div>
+                    <div class="p-6 rounded-lg bg-teal-900/20 border border-teal-500/30 backdrop-blur-sm">
+                         <h4 class="text-lg font-bold text-teal-300 mb-4 flex items-center uppercase tracking-wide"><span class="bg-teal-600/50 p-1 rounded mr-2">🛠</span> Recommended Actions</h4>
+                        <ul class="list-none space-y-4 text-gray-300">
+                            <li class="pl-4 border-l-2 border-teal-500"><h5 class="font-bold text-teal-200 text-sm">Targeted Mobile Optimization</h5><p class="text-sm mt-1 text-gray-400">Given the device distribution shifts, prioritize the platform with the highest recent growth.</p></li>
+                            <li class="pl-4 border-l-2 border-teal-500"><h5 class="font-bold text-teal-200 text-sm">Funnel Leakage Plug</h5><p class="text-sm mt-1 text-gray-400">Focus on the step with the lowest absolute conversion rate.</p></li>
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 10. Spark Web UI
+        function SparkWebUIPage() {
+            return `
+                <div class="p-8 animate-[fadeIn_0.5s_ease-out]">
+                    <h1 class="text-4xl font-black text-white mb-2 tracking-tight">Spark Web UI Access</h1>
+                    <p class="text-lg text-gray-400 mb-8">Monitor Spark jobs and performance metrics in real-time</p>
+                    <div class="glass-panel p-8 rounded-xl shadow-2xl border-t-4 border-purple-500">
+                        <div class="flex items-center mb-6">
+                            <div class="text-purple-400 mr-2 bg-purple-900/30 p-2 rounded-lg">${Icons.Folder}</div>
+                            <h2 class="text-xl font-bold text-white">Spark Job Monitoring Dashboard</h2>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                            <div class="p-6 bg-purple-900/20 rounded-lg border border-purple-500/30 flex flex-col justify-between hover:bg-purple-900/30 transition-colors">
+                                <div>
+                                    <div class="flex items-center mb-3"><span class="text-2xl mr-2">🚀</span><h3 class="text-lg font-bold text-purple-200">Access Spark Web UI</h3></div>
+                                    <p class="text-sm text-gray-300 mb-6 leading-relaxed">Click below to open the Spark Web UI. Monitor jobs, stages, and executors.</p>
+                                </div>
+                                <a href="http://localhost:4040" target="_blank" class="w-full sm:w-auto inline-block text-center px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded-lg transition shadow-lg shadow-purple-900/50 text-sm uppercase tracking-wide transform hover:scale-105">Open Spark Web UI</a>
+                            </div>
+                            <div class="p-6 bg-blue-900/20 rounded-lg border border-blue-500/30 hover:bg-blue-900/30 transition-colors">
+                                <div class="flex items-center mb-4"><span class="text-2xl mr-2">📊</span><h3 class="text-lg font-bold text-blue-200">What You Can Monitor</h3></div>
+                                <ul class="space-y-3 text-sm text-gray-300">
+                                    <li class="flex items-start"><span class="mr-2 text-blue-400">•</span><span><strong class="text-white">Jobs</strong> - View all Spark processing jobs</span></li>
+                                    <li class="flex items-start"><span class="mr-2 text-blue-400">•</span><span><strong class="text-white">Stages</strong> - Detailed execution steps</span></li>
+                                    <li class="flex items-start"><span class="mr-2 text-blue-400">•</span><span><strong class="text-white">Executors</strong> - Resource usage</span></li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-5">
+                            <h3 class="text-yellow-400 font-bold flex items-center mb-3"><span class="mr-2 text-xl">⚠️</span> Important Notes</h3>
+                            <ul class="space-y-2 text-sm text-yellow-100/70 list-disc list-inside">
+                                <li>Spark Web UI will show data only after you run an analysis job.</li>
+                                <li>Make sure Spark session is running on port 4040.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <style> @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } } </style>
+            `;
+        }
+        
+        // 11. User Journey
+        function renderUserJourneySvg(start, end) {
+            const width = 800, height = 300;
+            const nodes = [
+                { id: 'start', label: start, x: 100, y: height / 2, color: '#60A5FA' }, // Blue 400
+                { id: 'step1', label: 'View Category (85%)', x: 250, y: height / 2 - 60, color: '#2DD4BF' }, // Teal 400
+                { id: 'step2', label: 'Product Page (70%)', x: 400, y: height / 2, color: '#FBBF24' }, // Amber 400
+                { id: 'step3', label: 'Add to Cart (45%)', x: 550, y: height / 2 + 60, color: '#FB923C' }, // Orange 400
+                { id: 'end', label: end, x: 700, y: height / 2, color: '#F87171' }, // Red 400
+            ];
+            const paths = [{from:'start',to:'step1',strength:0.85}, {from:'start',to:'step2',strength:0.15}, {from:'step1',to:'step2',strength:0.90}, {from:'step2',to:'step3',strength:0.60}, {from:'step3',to:'end',strength:0.75}];
+            const nodeMap = nodes.reduce((map, node) => { map[node.id] = node; return map; }, {});
+            let svgContent = `<svg width="100%" height="100%" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`;
+            
+            paths.forEach(p => {
+                const s = nodeMap[p.from], e = nodeMap[p.to];
+                if (!s || !e) return;
+                const midX = (s.x + e.x) / 2;
+                svgContent += `<path d="M${s.x},${s.y} C${midX},${s.y} ${midX},${e.y} ${e.x},${e.y}" fill="none" stroke="#475569" stroke-width="${p.strength * 10}" stroke-opacity="0.3" stroke-linecap="round" />
+                               <path d="M${s.x},${s.y} C${midX},${s.y} ${midX},${e.y} ${e.x},${e.y}" fill="none" stroke="${s.color}" stroke-width="2" stroke-opacity="0.8" stroke-dasharray="5,5"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="2s" repeatCount="indefinite" /></path>`;
+            });
+            nodes.forEach(node => {
+                svgContent += `<g><rect x="${node.x - 60}" y="${node.y - 20}" width="120" height="40" rx="8" fill="#1e293b" stroke="${node.color}" stroke-width="2" filter="drop-shadow(0 0 5px ${node.color}55)" /><text x="${node.x}" y="${node.y + 5}" text-anchor="middle" font-size="12" fill="#f1f5f9" font-weight="bold" font-family="sans-serif">${node.label}</text></g>`;
+            });
+            return svgContent + '</svg>';
+        }
+
+        function generatePaths() {
+            const startNode = document.getElementById('start-page-select').value;
+            const endEvent = document.getElementById('end-event-select').value;
+            if (!startNode || !endEvent) { showNotification("Please select both start and end.", 'error'); return; }
+            isLoading = true; showNotification(`Mapping: ${startNode} → ${endEvent}...`, 'info'); render();
+            setTimeout(() => { journeyVisualization = renderUserJourneySvg(startNode, endEvent); isLoading = false; showNotification(`Journey map generated!`, 'success'); render(); }, 1200);
+        }
+        
+        // 12. Filtering & File Handlers
+        function applyFilter() {
+            const start = document.getElementById('start-date-input').value;
+            const end = document.getElementById('end-date-input').value;
+            const segment = document.getElementById('segment-select').value;
+            if (new Date(start) > new Date(end)) { showNotification("Error: Start > End date.", 'error'); return; }
+            filterStartDate = start; filterEndDate = end; filterSegment = segment; isFilterApplied = true;
+            isLoading = true; showNotification(`Filtering: ${segment}...`, 'info'); render();
+            const filterConfig = { dateStart: start, dateEnd: end, segment: segment, isApplied: true };
+            
+            if (analysisMode === 'single' && singleAnalysis) {
+                singleAnalysis = { ...applyFilterLogic(mockBaseHistoricalAnalysis, filterConfig), source: singleAnalysis.source, site_name: singleAnalysis.site_name };
+            } else if (analysisMode === 'comparative' && historicalAnalysis && comparisonAnalysis) {
+                 historicalAnalysis = { ...applyFilterLogic(mockBaseHistoricalAnalysis, filterConfig), source: historicalAnalysis.source, site_name: historicalAnalysis.site_name };
+                 comparisonAnalysis = { ...applyFilterLogic(mockBaseComparisonAnalysis, filterConfig), source: comparisonAnalysis.source, site_name: comparisonAnalysis.site_name };
+            }
+            aiReport = null;
+            setTimeout(() => { isLoading = false; showNotification("Filters applied!", 'success'); render(); }, 800);
+        }
+
+        function handleFileSelection(event, target) {
+            const file = event.target.files[0];
+            if (target === 'historical') historicalFile = file;
+            else if (target === 'comparison') comparisonFile = file;
+            else if (target === 'single') singleFile = file;
+            aiReport = null; render(); 
+        }
+
+        function runAnalysis(target) {
+            const fileToAnalyze = target === 'historical' ? historicalFile : comparisonFile;
+            if (!fileToAnalyze) { showNotification(`Select ${target} file first.`, 'error'); return; }
+            isLoading = true; aiReport = null; showNotification(`Ingesting "${fileToAnalyze.name}"...`, 'info'); render();
+            setTimeout(() => {
+                let analysisData, mockData = target === 'historical' ? mockBaseHistoricalAnalysis : mockBaseComparisonAnalysis, siteName = target === 'historical' ? "ShopX" : "MegaShop";
+                const filterConfig = { dateStart: filterStartDate, dateEnd: filterEndDate, segment: filterSegment, isApplied: isFilterApplied };
+                analysisData = { ...applyFilterLogic(mockData, filterConfig), source: `${target === 'historical' ? 'Historical' : 'New'} Data (${fileToAnalyze.name})`, site_name: siteName };
+                if (target === 'historical') { historicalAnalysis = analysisData; historicalFile = null; document.getElementById('file-historical').value = ''; }
+                else { comparisonAnalysis = analysisData; comparisonFile = null; document.getElementById('file-comparison').value = ''; }
+                isLoading = false; showNotification(`${target} analysis complete.`, 'success'); render();
+            }, 1500); 
+        }
+
+        function runSingleAnalysis() {
+            if (!singleFile) { showNotification(`Select file first.`, 'error'); return; }
+            isLoading = true; singleAnalysis = null; showNotification(`Analyzing "${singleFile.name}"...`, 'info'); render();
+            setTimeout(() => {
+                const filterConfig = { dateStart: filterStartDate, dateEnd: filterEndDate, segment: filterSegment, isApplied: isFilterApplied };
+                let analysisData = { ...applyFilterLogic(mockBaseHistoricalAnalysis, filterConfig), source: `Single Dataset (${singleFile.name})`, site_name: mockBaseHistoricalAnalysis.site_name };
+                singleAnalysis = analysisData; singleFile = null; document.getElementById('file-single').value = '';
+                historicalAnalysis = null; comparisonAnalysis = null;
+                isLoading = false; showNotification(`Complete! Redirecting...`, 'success'); setCurrentPage('data-analysis');
+            }, 1500); 
+        }
+
+        async function generateAiAnalysis() {
+            if (!historicalAnalysis || !comparisonAnalysis) { showNotification("Need 2 datasets.", 'error'); return; }
+            isGeneratingAiReport = true; aiReport = true; showNotification("AI analyzing...", 'info'); render();
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            isGeneratingAiReport = false; showNotification("Report Generated.", 'success'); render();
+        }
+
+        // 14. Page Builders
+        function UserJourneyPage() {
+            const initialPlaceholder = `<div class="h-full flex items-center justify-center bg-black/20 border-2 border-dashed border-white/10 rounded-lg backdrop-blur-sm"><p class="text-sm font-semibold text-gray-500">Configure paths to visualize</p></div>`;
+            const content = journeyVisualization || initialPlaceholder;
+            const loading = isLoading ? `<div class="absolute inset-0 bg-black/60 flex items-center justify-center z-10 backdrop-blur-md rounded-lg"><svg class="animate-spin h-10 w-10 text-orange-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div>` : '';
+
+            return `
+                <div class="p-8 animate-[fadeIn_0.5s_ease-out]">
+                    <h1 class="text-4xl font-black text-white mb-2 tracking-tight">User Journey Mapping</h1>
+                    <p class="text-lg text-gray-400 mb-8">Visualize user paths and drop-off points.</p>
+                    <div class="glass-panel p-6 rounded-xl shadow-2xl border-t-4 border-orange-500">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                            <select id="start-page-select" class="p-3 bg-gray-900/50 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-orange-500 outline-none transition-all"><option value="Home Page">Start: Home</option><option value="Product Page">Start: Product</option><option value="Category Page">Start: Category</option></select>
+                             <select id="end-event-select" class="p-3 bg-gray-900/50 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-orange-500 outline-none transition-all"><option value="Successful Checkout">End: Checkout</option><option value="User Registration">End: Registration</option><option value="Contact Form View">End: Contact</option></select>
+                            <button onclick="generatePaths()" ${isLoading ? 'disabled' : ''} class="py-3 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold rounded-lg shadow-lg transition-all transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed">${isLoading ? 'Generating...' : 'Generate Flow'}</button>
+                        </div>
+                        <div class="relative min-h-[300px] overflow-hidden rounded-lg bg-black/30 border border-white/5 shadow-inner">
+                             ${loading}
+                             <div id="journey-svg-container" class="w-full h-full p-4">${content}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function SingleUploadForm() {
+            const runDisabled = isLoading || !singleFile;
+            const statusText = singleFile ? `<span class="text-yellow-400 font-bold">${singleFile.name}</span>` : 'No file chosen';
+            return `
+                <div class="p-8 glass-panel rounded-xl shadow-2xl border-t-4 border-yellow-500 relative overflow-hidden group hover:border-yellow-400 transition-colors">
+                    <div class="absolute top-0 right-0 p-4 opacity-10 pointer-events-none transform scale-150 text-yellow-500 group-hover:scale-175 transition-transform duration-700">${Icons.FileText}</div>
+                    <h2 class="text-2xl font-bold text-yellow-400 mb-4 flex items-center">Single Dataset</h2>
+                    <p class="text-gray-400 mb-6 text-sm">Analyze a single CSV file for metrics, funnels, and trend extrapolation.</p>
+                    <div class="flex items-center space-x-4 mb-6 bg-black/30 p-4 rounded-lg border border-white/5">
+                        <label class="block flex-shrink-0 cursor-pointer">
+                            <span class="sr-only">Choose file</span>
+                            <input id="file-single" type="file" accept=".csv" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-yellow-600 file:text-white hover:file:bg-yellow-500 cursor-pointer" onchange="handleFileSelection(event, 'single')" />
+                        </label>
+                        <span class="text-sm font-semibold text-gray-500 truncate">${statusText}</span>
+                    </div>
+                    <div class="flex gap-3">
+                         <button onclick="analysisMode='selection'; singleAnalysis=null; render();" class="px-6 py-3 bg-gray-800 text-gray-300 font-bold rounded-lg hover:bg-gray-700 transition border border-gray-600">Back</button>
+                        <button onclick="runSingleAnalysis()" ${runDisabled ? 'disabled' : ''} class="flex-grow py-3 text-white font-bold rounded-lg shadow-lg transition-all duration-300 bg-gradient-to-r from-yellow-600 to-amber-600 hover:from-yellow-500 hover:to-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.01]">${isLoading ? 'Running...' : 'Run Analysis'}</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function ComparativeUploadForm() {
+            const isHistReady = historicalAnalysis !== null, isCompReady = comparisonAnalysis !== null;
+            return `
+                <div class="space-y-6 animate-[fadeIn_0.3s_ease-out]">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="p-6 glass-panel rounded-xl border-l-4 border-blue-600 shadow-lg group">
+                            <h3 class="text-lg font-bold text-blue-400 mb-4 flex items-center">1. Historical Data</h3>
+                            <div class="mb-4"><input id="file-historical" type="file" accept=".csv" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer bg-black/20 rounded-lg border border-gray-600 py-3 pl-3" onchange="handleFileSelection(event, 'historical')" /></div>
+                            <button onclick="runAnalysis('historical')" ${isLoading || !historicalFile ? 'disabled' : ''} class="w-full py-2 bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-600 hover:to-blue-500 text-white font-bold rounded-lg shadow transition-all disabled:opacity-50 text-sm transform hover:scale-[1.01]">Load</button>
+                        </div>
+                        <div class="p-6 glass-panel rounded-xl border-l-4 border-teal-500 shadow-lg group">
+                            <h3 class="text-lg font-bold text-teal-400 mb-4 flex items-center">2. New Data</h3>
+                            <div class="mb-4"><input id="file-comparison" type="file" accept=".csv" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-teal-600 file:text-white hover:file:bg-teal-500 cursor-pointer bg-black/20 rounded-lg border border-gray-600 py-3 pl-3" onchange="handleFileSelection(event, 'comparison')" /></div>
+                            <button onclick="runAnalysis('comparison')" ${isLoading || !comparisonFile ? 'disabled' : ''} class="w-full py-2 bg-gradient-to-r from-teal-700 to-teal-600 hover:from-teal-600 hover:to-teal-500 text-white font-bold rounded-lg shadow transition-all disabled:opacity-50 text-sm transform hover:scale-[1.01]">Load</button>
+                        </div>
+                    </div>
+                    <div class="p-4 glass-panel rounded-xl flex justify-between items-center">
+                        <div class="flex space-x-6 text-sm">
+                            <div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2 ${isHistReady ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]' : 'bg-red-500'}"></div><span class="text-gray-300">Historical: ${isHistReady ? 'Ready' : 'Pending'}</span></div>
+                            <div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2 ${isCompReady ? 'bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)]' : 'bg-red-500'}"></div><span class="text-gray-300">New: ${isCompReady ? 'Ready' : 'Pending'}</span></div>
+                        </div>
+                        <button onclick="analysisMode='selection'; historicalAnalysis=null; comparisonAnalysis=null; render();" class="text-gray-400 hover:text-white text-sm hover:underline transition-colors">Reset</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function HomePage() {
+            let content;
+            if (analysisMode === 'selection') {
+                content = `
+                    <div class="p-8 glass-panel rounded-xl shadow-2xl border-t-4 border-blue-500 relative overflow-hidden">
+                        <div class="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl"></div>
+                        <h2 class="text-3xl font-extrabold text-blue-400 mb-2 flex items-center">${Icons.Home} <span class="ml-3">Setup Analysis</span></h2>
+                        <p class="text-gray-400 mb-8 font-light">Select a data processing mode to configure the Spark context.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <button onclick="analysisMode='single'; render();" class="p-6 bg-gray-900/40 rounded-xl border border-white/10 hover:border-yellow-500/50 hover:bg-gray-900/60 text-left transition-all duration-300 group hover:-translate-y-1 shadow-lg">
+                                <div class="p-3 bg-yellow-500/20 rounded-lg inline-block text-yellow-400 mb-4 group-hover:scale-110 transition-transform">${Icons.FileText}</div>
+                                <h3 class="text-xl font-bold text-white mb-2 group-hover:text-yellow-300 transition-colors">Single Dataset</h3>
+                                <p class="text-sm text-gray-400 leading-relaxed">Analyze metrics, trends, and funnels for a solitary CSV dump. Ideal for daily reports.</p>
+                            </button>
+                            <button onclick="analysisMode='comparative'; render();" class="p-6 bg-gray-900/40 rounded-xl border border-white/10 hover:border-blue-500/50 hover:bg-gray-900/60 text-left transition-all duration-300 group hover:-translate-y-1 shadow-lg">
+                                <div class="p-3 bg-blue-500/20 rounded-lg inline-block text-blue-400 mb-4 group-hover:scale-110 transition-transform">${Icons.BarChart2}</div>
+                                <h3 class="text-xl font-bold text-white mb-2 group-hover:text-blue-300 transition-colors">Comparative Analysis</h3>
+                                <p class="text-sm text-gray-400 leading-relaxed">Benchmark two datasets against each other. Unlocks AI-driven comparative insights.</p>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else if (analysisMode === 'single') content = SingleUploadForm();
+            else if (analysisMode === 'comparative') content = ComparativeUploadForm();
+
+            return `<div class="p-8 animate-[fadeIn_0.5s_ease-out]"><h1 class="text-4xl font-black text-white mb-8 tracking-tight drop-shadow-md">Data Configuration</h1>${content}</div>`;
+        }
+
+        function DataAnalysisPage() {
+            const isComparativeMode = historicalAnalysis && comparisonAnalysis;
+            const isSingleMode = singleAnalysis !== null; 
+            let reportContent = '';
+            
+            const filterSection = `
+                <div class="mt-8 mb-8 p-6 glass-panel rounded-xl shadow-lg border-l-4 border-purple-500">
+                    <div class="flex items-center mb-6 text-purple-400">
+                        ${createIcon('M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4', 6)}
+                        <h3 class="text-lg font-bold ml-2">Advanced Data Filtering</h3>
+                    </div>
+                    <div class="flex flex-col lg:flex-row gap-6 items-end">
+                        <div class="flex-1 w-full"><label class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2 block">Start Date</label><input type="date" value="${filterStartDate}" id="start-date-input" class="w-full bg-black/30 border border-gray-600 rounded-lg p-3 text-white focus:ring-2 focus:ring-purple-500 outline-none transition-all"></div>
+                        <div class="flex-1 w-full"><label class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2 block">End Date</label><input type="date" value="${filterEndDate}" id="end-date-input" class="w-full bg-black/30 border border-gray-600 rounded-lg p-3 text-white focus:ring-2 focus:ring-purple-500 outline-none transition-all"></div>
+                        <div class="flex-1 w-full"><label class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2 block">User Segment</label><select id="segment-select" class="w-full bg-black/30 border border-gray-600 rounded-lg p-3 text-white focus:ring-2 focus:ring-purple-500 outline-none transition-all appearance-none"><option value="All Users" ${filterSegment === 'All Users' ? 'selected' : ''}>All Users</option><option value="High Value" ${filterSegment === 'High Value' ? 'selected' : ''}>High Value</option><option value="New Users" ${filterSegment === 'New Users' ? 'selected' : ''}>New Users</option></select></div>
+                        <button onclick="applyFilter()" ${isLoading ? 'disabled' : ''} class="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold py-3 px-8 rounded-lg shadow-lg transition-all disabled:opacity-50 h-[50px] whitespace-nowrap transform hover:scale-[1.02]">Apply Filter</button>
+                    </div>
+                </div>
+            `;
+
+            if (isComparativeMode) {
+                const aiButtonDisabled = isGeneratingAiReport;
+                reportContent = `
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4 animate-[slideDown_0.5s_ease-out]">
+                        <div><h1 class="text-4xl font-black text-white mb-2 tracking-tight">Analysis Results</h1><p class="text-lg text-gray-400">Benchmarking Report & AI Insights</p></div>
+                        <div class="flex gap-3"><button onclick="generateAiAnalysis()" ${aiButtonDisabled ? 'disabled' : ''} class="px-6 py-2 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-white font-bold rounded-lg shadow-lg transition-all transform hover:scale-[1.02] disabled:opacity-50 flex items-center gap-2 print:hidden"><span>✨</span> AI Report</button>${aiReport ? `<button onclick="window.print()" class="px-6 py-2 bg-gray-700 hover:bg-gray-600 text-white font-bold rounded-lg shadow transition-all print:hidden">Print</button>` : ''}</div>
+                    </div>
+                    ${AiAnalysisReport()} ${filterSection}
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 mt-8">
+                        <div class="p-6 glass-panel rounded-xl relative overflow-hidden"><div class="absolute top-0 left-0 w-full h-1 bg-blue-500"></div>${AnalysisReport({ data: historicalAnalysis, isComparison: false })}</div>
+                        <div class="p-6 glass-panel rounded-xl relative overflow-hidden"><div class="absolute top-0 left-0 w-full h-1 bg-teal-500"></div>${AnalysisReport({ data: comparisonAnalysis, isComparison: true, historicalMetrics: historicalAnalysis.metrics })}</div>
+                    </div>
+                `;
+            } else if (isSingleMode) {
+                reportContent = `<h1 class="text-4xl font-black text-white mb-8 tracking-tight">Single Dataset Report</h1>${filterSection}<div class="p-8 glass-panel rounded-xl">${AnalysisReport({ data: singleAnalysis, isComparison: false })}</div>`;
+            } else {
+                reportContent = `<div class="mt-12 p-10 glass-panel border-2 border-dashed border-gray-600 rounded-xl text-center shadow-lg"><div class="text-gray-500 mb-4 scale-150 inline-block">${Icons.FileText}</div><h3 class="text-2xl font-bold text-gray-300 mb-2">Analysis Awaiting Data</h3><p class="text-gray-500">Return to <button onclick="setCurrentPage('home')" class="text-blue-400 hover:underline font-bold">Home</button> to upload data.</p></div>`;
+            }
+            return `<div class="p-8">${reportContent}</div> <style> @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } } </style>`;
+        }
+
+        function TrendsOverviewPage() {
+            const comparisonAvailable = historicalAnalysis && comparisonAnalysis;
+            const emptyCards = [
+                { t: "Unique User Growth", i: 'Users', c: 'blue', u: '' }, { t: "Total Event Activity", i: 'Zap', c: 'purple', u: '' }, { t: "View-to-Cart Conversion", i: 'TrendingUp', c: 'teal', u: '%' },
+                { t: "Cart-to-Checkout Efficiency", i: 'ShoppingCart', c: 'pink', u: '%' }, { t: "Avg Session Duration", i: 'Calendar', c: 'orange', u: 's' }, { t: "Pages Per Session", i: 'Book', c: 'indigo', u: '' },
+                { t: "Bounce Rate", i: 'ChevronsDown', c: 'cyan', u: '%' }, { t: "Avg Scroll Depth", i: 'ChevronsDown', c: 'yellow', u: '%' }
+            ].map(card => TrendSummaryCard({ title: card.t, icon: card.i, color: card.c, currentValue: 0, historicalValue: 0, unit: card.u, empty: true })).join('');
+
+            let comparisonSummary;
+            if (comparisonAvailable) {
+                const hMetrics = historicalAnalysis.metrics, cMetrics = comparisonAnalysis.metrics, siteName = comparisonAnalysis.site_name;
+                const cardData = [
+                    { title: "Unique User Growth", icon: 'Users', color: 'blue', val: cMetrics.unique_users, hist: hMetrics.unique_users, unit: '' },
+                    { title: "Total Event Activity", icon: 'Zap', color: 'purple', val: cMetrics.total_events, hist: hMetrics.total_events, unit: '' },
+                    { title: "View-to-Cart Conversion", icon: 'TrendingUp', color: 'teal', val: cMetrics.view_to_cart_rate_pct, hist: hMetrics.view_to_cart_rate_pct, unit: '%' },
+                    { title: "Cart-to-Checkout Efficiency", icon: 'ShoppingCart', color: 'pink', val: cMetrics.cart_to_checkout_rate_pct, hist: hMetrics.cart_to_checkout_rate_pct, unit: '%' },
+                    { title: "Avg Session Duration", icon: 'Calendar', color: 'orange', val: cMetrics.avg_session_duration_sec, hist: hMetrics.avg_session_duration_sec, unit: 's' },
+                    { title: "Pages Per Session", icon: 'Book', color: 'indigo', val: cMetrics.pages_per_session, hist: hMetrics.pages_per_session, unit: '' },
+                    { title: "Bounce Rate", icon: 'ChevronsDown', color: 'cyan', val: cMetrics.bounce_rate_pct, hist: hMetrics.bounce_rate_pct, unit: '%', inverse: true },
+                    { title: "Avg Scroll Depth", icon: 'ChevronsDown', color: 'yellow', val: cMetrics.avg_scroll_depth_pct || 0, hist: hMetrics.avg_scroll_depth_pct || 0, unit: '%' }
+                ];
+                const trendCardsHtml = cardData.map(c => TrendSummaryCard({ title: c.title, icon: c.icon, color: c.color, currentValue: c.val, historicalValue: c.hist, unit: c.unit, inverse: c.inverse || false })).join('');
+
+                comparisonSummary = `
+                    <div class="mt-8 animate-[fadeIn_0.5s_ease-out]">
+                        <div class="flex items-center mb-8 p-4 glass-panel rounded-xl border-l-4 border-green-500">
+                            <div class="bg-green-500/20 rounded-full p-2 mr-4 text-green-400"><svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
+                            <div><h2 class="text-3xl font-black text-white">Comparison Summary for <span class="text-green-400">${siteName}</span></h2><p class="text-gray-400 mt-1">This overview highlights all **Conversion and Behavioral** metric trends.</p></div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">${trendCardsHtml}</div>
+                        <p class="text-sm text-gray-500 mt-8 text-center italic">For detailed reports, visit the **Data Analysis** tab.</p>
+                    </div>
+                `;
+            } else {
+                comparisonSummary = `<div class="p-8 glass-panel rounded-xl shadow-xl mt-8 opacity-50 pointer-events-none filter grayscale transition duration-500 hover:filter-none hover:opacity-100"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">${emptyCards}</div></div><div class="text-center mt-8 text-gray-400"><p class="text-xl">Load two datasets to unlock executive trends.</p></div>`;
+            }
+            return `<div class="p-8"><h1 class="text-4xl font-black text-white mb-2 tracking-tight drop-shadow-md">Executive Dashboard</h1>${comparisonSummary}</div>`;
+        }
+
+        function LoginPage() {
+            const isLogin = authMode === 'login';
+            const title = isLogin ? 'Sign In' : 'Create Account';
+            const subtitle = isLogin ? 'Enterprise Data Analytics Platform' : 'Join the analytics platform';
+            const buttonText = isLogin ? 'Sign In' : 'Sign Up';
+            const toggleLink = isLogin 
+                ? "Don't have an account? <button onclick='toggleAuthMode()' class='text-blue-400 hover:text-blue-300 font-bold ml-1 hover:underline transition-colors'>Sign Up</button>" 
+                : "Already have an account? <button onclick='toggleAuthMode()' class='text-blue-400 hover:text-blue-300 font-bold ml-1 hover:underline transition-colors'>Sign In</button>";
+            const idPrefix = isLogin ? 'login' : 'signup';
+            const emailField = !isLogin ? `<div class="animate-[fadeIn_0.3s_ease-out]"><label class="text-xs font-bold text-gray-400 uppercase tracking-wide">Email Address</label><input id="${idPrefix}-email" type="email" class="w-full p-3 mt-1 border border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-black/40 text-white placeholder-gray-500 outline-none transition" placeholder="analyst@company.com" /></div>` : '';
+
+            return `
+                <div class="min-h-screen flex items-center justify-center relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-96 h-96 bg-blue-600/30 rounded-full mix-blend-screen filter blur-[100px] opacity-50 animate-blob"></div>
+                    <div class="absolute bottom-0 right-0 w-96 h-96 bg-purple-600/30 rounded-full mix-blend-screen filter blur-[100px] opacity-50 animate-blob animation-delay-2000"></div>
+                    <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-pink-600/20 rounded-full mix-blend-screen filter blur-[100px] opacity-50 animate-blob animation-delay-4000"></div>
+                    
+                    <div class="glass-panel p-10 rounded-2xl shadow-2xl w-full max-w-sm border-t border-white/20 relative z-10 backdrop-blur-xl">
+                        <div class="flex justify-center mb-6"><div class="p-3 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl text-white shadow-lg shadow-blue-500/30">${Icons.BarChart}</div></div>
+                        <h2 class="text-3xl font-black text-center text-white mb-2 tracking-tight">${title}</h2>
+                        <p class="text-center text-gray-400 mb-8 text-sm font-medium">${subtitle}</p>
+                        <div class="space-y-5">
+                            <div><label class="text-xs font-bold text-gray-400 uppercase tracking-wide">Username</label><input id="${idPrefix}-username" type="text" class="w-full p-3 mt-1 border border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-black/40 text-white placeholder-gray-500 outline-none transition" placeholder="admin" /></div>
+                            ${emailField}
+                            <div><label class="text-xs font-bold text-gray-400 uppercase tracking-wide">Password</label><input id="${idPrefix}-password" type="password" class="w-full p-3 mt-1 border border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-black/40 text-white placeholder-gray-500 outline-none transition" placeholder="••••••••" /></div>
+                            <button onclick="${isLogin ? 'handleLogin()' : 'handleSignup()'}" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-lg shadow-lg shadow-blue-900/50 transition duration-300 transform hover:-translate-y-0.5 mt-2">${buttonText}</button>
+                        </div>
+                        <div class="mt-6 text-center text-sm text-gray-400">${toggleLink}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function NavBar() {
+            const navItems = [
+                { name: 'Home', icon: 'Home', page: 'home' }, { name: 'Data Analysis', icon: 'BarChart', page: 'data-analysis' }, 
+                { name: 'Trends Overview', icon: 'TrendingUp', page: 'trends-overview' }, { name: 'User Journey Map', icon: 'Route', page: 'journey' }, 
+                { name: 'Spark Web UI', icon: 'Cpu', page: 'spark-ui' },
+            ];
+            const isAnalysisComplete = singleAnalysis || historicalAnalysis;
+            const isTrendsAvailable = historicalAnalysis && comparisonAnalysis;
+
+            const navItemsHtml = navItems.map((item) => {
+                let isActive = item.page === currentPage;
+                if (item.page === 'data-analysis' && isAnalysisComplete && currentPage !== 'data-analysis' && currentPage === 'home') {} 
+                else if (item.page === 'trends-overview' && !isTrendsAvailable) {
+                    return `<button disabled class="w-full flex items-center p-3 mb-2 rounded-xl text-gray-600 cursor-not-allowed opacity-50 hover:bg-transparent">${Icons[item.icon]}<span class="ml-3 font-medium">${item.name}</span></button>`;
+                }
+                const activeClass = isActive 
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30' 
+                    : 'text-gray-400 hover:bg-white/5 hover:text-white';
+                return `<button onclick="setCurrentPage('${item.page}')" class="w-full flex items-center p-3 mb-2 rounded-xl transition-all duration-200 group ${activeClass}">${Icons[item.icon]}<span class="ml-3 font-medium group-hover:translate-x-1 transition-transform">${item.name}</span>${(item.page === 'data-analysis' && isAnalysisComplete) ? '<div class="ml-auto w-2 h-2 bg-emerald-400 rounded-full shadow-[0_0_5px_#34d399]"></div>' : ''}</button>`;
+            }).join('');
+
+            return `
+                <div class="glass-panel w-full md:w-64 h-full fixed top-0 left-0 flex flex-col p-4 z-20 transition-all duration-300 print:hidden border-r border-white/5">
+                    <div class="flex items-center gap-3 mb-8 px-2 mt-2">
+                        <div class="p-2 bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-lg shadow-lg">${Icons.BarChart}</div>
+                        <h1 class="text-xl font-black text-white tracking-tight italic">ClickStream <span class="text-blue-400">AI</span></h1>
+                    </div>
+                    <nav class="flex-grow space-y-1">${navItemsHtml}</nav>
+                    <button onclick="showLogoutConfirmation()" class="w-full flex items-center p-3 rounded-xl text-rose-400 font-medium hover:bg-rose-500/10 hover:text-rose-300 transition-all duration-200 mt-auto border border-transparent hover:border-rose-500/30">${Icons.LogOut}<span class="ml-3">Sign Out</span></button>
+                </div>
+            `;
+        }
+
+        function renderConfirmationModal() {
+            if (!showLogoutModal) return '';
+            return `
+                <div class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 print:hidden backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]">
+                    <div class="glass-panel p-8 rounded-2xl shadow-2xl w-full max-w-sm border border-gray-600 transform scale-100 transition-all">
+                        <h3 class="text-xl font-bold text-white mb-2 flex items-center"><span class="text-rose-500 mr-2">${Icons.AlertTriangle}</span> Sign Out?</h3>
+                        <p class="text-gray-400 mb-8 text-sm leading-relaxed">You will need to re-authenticate to access the dashboard. All unsaved analysis context will be cleared.</p>
+                        <div class="flex justify-end space-x-3">
+                            <button onclick="cancelLogout()" class="px-5 py-2.5 bg-gray-700 text-gray-200 font-semibold rounded-lg hover:bg-gray-600 transition text-sm">Cancel</button>
+                            <button onclick="handleLogout()" class="px-5 py-2.5 bg-gradient-to-r from-rose-600 to-red-600 text-white font-semibold rounded-lg shadow-lg hover:shadow-rose-900/30 transition text-sm transform hover:scale-105">Sign Out</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- APP LOGIC ---
+        function setCurrentPage(page) { currentPage = page; render(); }
+        function toggleAuthMode() { authMode = authMode === 'login' ? 'signup' : 'login'; render(); }
+        
+        function handleSignup() {
+            const u = document.getElementById('signup-username').value;
+            const e = document.getElementById('signup-email').value;
+            const p = document.getElementById('signup-password').value;
+            if (u && e && p) { authMode = 'login'; showNotification(`Account created! Please sign in.`, 'success'); render(); } 
+            else showNotification("Please fill all fields.", 'error');
+        }
+        
+        function handleLogin() {
+            const u = document.getElementById('login-username').value, p = document.getElementById('login-password').value;
+            if (u && p) {
+                isLoggedIn = true; historicalAnalysis = null; comparisonAnalysis = null; singleAnalysis = null; aiReport = null; journeyVisualization = null; isFilterApplied = false; analysisMode = 'selection';
+                showNotification(`Welcome back, ${u}.`, 'success'); currentPage = 'home';
+            } else showNotification("Enter credentials to demo.", 'error');
+            render();
+        }
+
+        function showLogoutConfirmation() { showLogoutModal = true; render(); }
+        function cancelLogout() { showLogoutModal = false; render(); }
+        function handleLogout() { showLogoutModal = false; isLoggedIn = false; currentPage = 'home'; render(); }
+        
+        function render() {
+            const root = document.getElementById('app-root');
+            if (!isLoggedIn) root.innerHTML = LoginPage();
+            else {
+                let pageContent;
+                switch(currentPage) {
+                    case 'home': pageContent = HomePage(); break;
+                    case 'data-analysis': pageContent = DataAnalysisPage(); break;
+                    case 'trends-overview': pageContent = TrendsOverviewPage(); break;
+                    case 'spark-ui': pageContent = SparkWebUIPage(); break;
+                    case 'journey': pageContent = UserJourneyPage(); break;
+                    default: pageContent = HomePage();
+                }
+                root.innerHTML = `<div class="min-h-screen flex">${NavBar()}<main class="flex-grow w-full md:ml-64 p-4 md:p-8 relative z-10">${pageContent}</main></div>`;
+            }
+            root.insertAdjacentHTML('beforeend', renderNotification());
+            root.insertAdjacentHTML('beforeend', renderConfirmationModal());
+        }
+
+        window.onload = render;
+    </script>
+</body>
+</html>
